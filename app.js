@@ -10,9 +10,6 @@ const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase
 const tmp = (w, h) => Object.assign(document.createElement('canvas'), {width: Math.max(1, Math.round(w)), height: Math.max(1, Math.round(h))});
 const img = src => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error(src)); i.src = src });
 
-// une serie d'images webp rangee dans un seul fichier
-const serie = async n => Promise.all((await (await fetch(`./img/${n}.json`)).json()).map(b => { const u = URL.createObjectURL(new Blob([Uint8Array.from(atob(b), c => c.charCodeAt(0))], {type: 'image/webp'})); return img(u).finally(() => URL.revokeObjectURL(u)) }));
-
 // ---------------------------------------------------------------- images preparees
 const D = await (await fetch('./sprites.json')).json();
 const PX = D.px, SHX = D.shx, CT = D.ct, ST = D.st, BK = D.bk, SP = D.sp, FD = D.fond; // px par metre
@@ -31,20 +28,20 @@ const WALLS = [['Craie', '#fff8ec'], ['Sauge', '#b9c4a4'], ['Terracotta', '#d99a
 const TINT = ['#7a2226', '#24405a', '#2f5746', '#b0702c', '#4b3059', '#26262b', '#a8452f', '#54798a', '#d2a13e', '#cbbca2', '#c08a86', '#7f8850', '#5a3a26', '#8d9a92'];
 const OBJ = {vase: ['Eucalyptus', .094], bougie: ['Bougie', .058], lierre: ['Lierre', .13], chandelier: ['Chandelier', .068], tasse: ['Tasse', .112], horloge: ['Réveil', .116]};
 const TOP = {bougie: 1, tasse: 1, horloge: 1};
-const WORLDS = {rue: 'Ruelle du soir', foret: 'Cabane en forêt'}, WK = Object.keys(WORLDS), NP = D.stages;
 const lum = c => [1, 3, 5].reduce((s, j, i) => s + parseInt(c.substr(j, 2), 16) * [.3, .59, .11][i], 0), inkOf = c => lum(c) > 125 ? '#2b1a12' : '#e8c987';
 
 // ---------------------------------------------------------------- etat
 const EX = {wood: 0, wall: 0, sound: 'pluie', cur: 0, log: [], cabs: [[
   [3, -.28, 1], [3, -.24, 14], [3, -.2, 24], [3, -.17, 19], [3, -.08, 'vase'], [3, .07, 11, 'face'], [3, .17, 6], [3, .2, 2], [3, .24, 18],
   [2, -.21, 0, 'face'], [2, -.1, 3], [2, -.07, 8], [2, .07, 22, 'pile', 1], [2, .07, 12, 'pile', 1], [2, .07, 'bougie', 0, 1], [2, .2, 4], [2, .24, 17], [2, .27, 16],
-  [1, -.29, 9], [1, -.27, 5], [1, -.17, 41, 'monde'], [1, .01, 10, 'face'], [1, .22, 'lierre'],
-  [0, -.28, 28], [0, -.24, 29], [0, -.06, 23, 'monde', 0, 117], [0, .12, 'chandelier']
+  [1, -.29, 9], [1, -.27, 5], [1, -.17, 41, 'face'], [1, .01, 10, 'face'], [1, .22, 'lierre'],
+  [0, -.28, 28], [0, -.24, 29], [0, -.2, 20], [0, -.08, 23, 'face', 0, 117], [0, .12, 'chandelier']
 ].map(([sh, x, k, pose, stk, p], i) => typeof k === 'string' ? {id: i + 1, o: k, sh, x, ...(stk && {stk})} : {id: i + 1, k, sh, x, pose: pose || 'dos', ...(stk && {stk}), p: p ?? TOUS[k].pg})]};
 const NEUF = {v: 1, wood: 0, wall: 0, sound: 'pluie', min: 25, cur: 0, log: [], cabs: [[{id: 1, o: 'vase', sh: 3, x: .18}, {id: 2, o: 'lierre', sh: 1, x: .2}, {id: 3, o: 'chandelier', sh: 0, x: .02}]]};
 const KEY = 'bibliotheque-beta-1'; let S, demo = false, plein = false;
 const pret = o => Object.defineProperty(o, 'items', {get() { return this.cabs[this.cur] }, set(v) { this.cabs[this.cur] = v }}); // le meuble affiche
 { let o; try { o = JSON.parse(localStorage.getItem(KEY)) } catch {} S = pret(o?.cabs?.length ? {...structuredClone(NEUF), ...o, cur: Math.min(o.cur || 0, o.cabs.length - 1)} : structuredClone(NEUF)) }
+for (const c of S.cabs) for (const i of c) { if (i.pose === 'monde') i.pose = 'dos'; delete i.w } // anciens mondes miniatures : le livre reprend sa place
 const save = () => { if (demo) return; try { localStorage.setItem(KEY, JSON.stringify(S)); plein = false } catch { if (!plein) toast('Impossible d\'enregistrer : le navigateur bloque la mémoire du site'); plein = true } };
 const tous = () => S.cabs.flat(), livres = () => tous().filter(i => !i.o);
 const teinte = t => TINT[[...t].reduce((n, c) => n + c.charCodeAt(0), 0) % TINT.length];
@@ -53,16 +50,10 @@ const vraie = it => it.cv && !it.c;
 const blankOf = it => { const w = it.k != null ? BK[it.k].w : .02 + it.pg / 26000; return BLANK.reduce((a, b) => Math.abs(b.w - w) < Math.abs(a.w - w) ? b : a) };
 const pocheOf = it => { const w = .005 + it.pg / 15500; return POCHE.reduce((a, b) => Math.abs(b.w - w) < Math.abs(a.w - w) ? b : a) };
 const bkOf = it => vraie(it) ? pocheOf(it) : it.c ? blankOf(it) : BK[it.k]; // couleur choisie : reliure vierge teintee
-const worldOf = it => it.w || (it.k === 41 ? 'rue' : it.k === 23 ? 'foret' : WK[(it.k ?? it.id) % 2]);
-const frac = it => clamp(it.p / info(it).pg), fini = it => frac(it) >= 1;
-// le decor (2 images) est pose d'emblee, puis les pieces arrivent, plus vite au debut du livre
-const PIECES = {rue: ['Les maisons du fond', 'Les hautes façades', 'La maison de briques', 'La maison claire', 'Les fenêtres éclairées', 'La librairie', 'L\'arche et l\'escalier', 'Les lanternes', 'Les cageots et les pots', 'La guirlande lumineuse', 'Le lierre', 'Le chat noir'],
-  foret: ['Les arbres du fond', 'Les grands troncs', 'La cabane en rondins', 'La cheminée', 'La porte et les fenêtres', 'Le ponton', 'Les fougères', 'Les champignons', 'Le feuillage', 'Les lanternes', 'Le chat noir']};
-const BASE = 2, EXP = .6, nb = it => PIECES[worldOf(it)].length, etape = (it, f) => f >= 1 ? nb(it) : nb(it) * clamp(f) ** EXP, nPart = (it, f = frac(it)) => BASE + Math.floor(etape(it, f) + 1e-6), pieces = it => nPart(it) - BASE;
-const pageDe = (it, k) => Math.ceil((k / nb(it)) ** (1 / EXP) * info(it).pg - 1e-6), pl = (n, m = 'pièce') => `${n} ${m}${n > 1 ? 's' : ''}`; // page ou arrive la piece k
+const frac = it => clamp(it.p / info(it).pg), pl = (n, m) => `${n} ${m}${n > 1 ? 's' : ''}`;
 
 // ---------------------------------------------------------------- rangement
-const widthOf = it => it.o ? OBJ[it.o][1] : it.pose === 'monde' ? .178 + bkOf(it).w : it.pose === 'dos' ? bkOf(it).w + .0012 : it.pose === 'face' ? .154 : bkOf(it).h + .006;
+const widthOf = it => it.o ? OBJ[it.o][1] : it.pose === 'dos' ? bkOf(it).w + .0012 : it.pose === 'face' ? .154 : bkOf(it).h + .006;
 const thick = it => it.o ? (TOP[it.o] ? .1 : 1) : bkOf(it).w + .0006;
 const flat = it => it.pose === 'pile' || (it.o && it.stk);
 function units(sh) { const u = new Map(); for (const it of S.items) if (it.sh === sh) { const k = it.stk ? 's' + it.stk : it.id, a = u.get(k); a ? a.its.push(it) : u.set(k, {its: [it]}) } return [...u.values()].map(a => { a.w = Math.max(...a.its.map(widthOf)); a.x = a.its[0].x; return a }) }
@@ -83,7 +74,7 @@ const cv = $('c'), g = cv.getContext('2d'); let W, H, dpr, s, X0, Y0, bgC, shC, 
 function size() {
   W = app.clientWidth; H = app.clientHeight; dpr = Math.min(devicePixelRatio || 1, 2.5); const top = 88, bot = 88;
   s = Math.max(Math.min(W / .70, (H - top - bot) / 1.33), W / .92); X0 = W / 2; Y0 = top + (H - top - bot - 1.33 * s) / 2 + 1.272 * s;
-  for (const c of [cv]) { c.width = W * dpr; c.height = H * dpr } [bgC, shC, obC, tpC] = [0, 0, 0, 0].map(() => tmp(W * dpr, H * dpr)); bgKey = ''; wake(); near.size();
+  for (const c of [cv]) { c.width = W * dpr; c.height = H * dpr } [bgC, shC, obC, tpC] = [0, 0, 0, 0].map(() => tmp(W * dpr, H * dpr)); bgKey = ''; wake();
 }
 const sx = x => (X0 + x * s) * dpr, sy = v => (Y0 - v * s) * dpr;
 function drawFond(c, im) { const k = s * dpr; c.drawImage(im, sx(-FD.w / 2), sy(FD.vt), FD.w * k, (FD.vt - FD.vb) * k) }
@@ -95,7 +86,7 @@ async function paintBg() {
   c.globalCompositeOperation = 'multiply'; c.drawImage(tpC, 0, 0); c.globalCompositeOperation = 'source-over'; t.clearRect(0, 0, tpC.width, tpC.height);
   $('top').style.color = lum(WALLS[S.wall][1]) < 185 ? '#fff6e6' : '#33241a'; wake();
 }
-const nameOf = it => it.o || (it.pose === 'monde' ? `${worldOf(it)}_${nPart(it)}` : ({dos: 'd', face: 'f', pile: 'c'}[it.pose] + (vraie(it) ? pocheOf(it).k : it.c ? blankOf(it).k : it.k)));
+const nameOf = it => it.o || ({dos: 'd', face: 'f', pile: 'c'}[it.pose] + (vraie(it) ? pocheOf(it).k : it.c ? blankOf(it).k : it.k));
 const serif = n => `400 ${n}px 'Libre Caslon Text',Georgia,serif`;
 function fit(x, t, max, n) { x.font = serif(n); const m = x.measureText(t).width; if (m > max) x.font = serif(n * max / m); return Math.min(m, max) }
 // livre a vraie couverture : livre blanc photographie, couverture et dos assorti multiplies dessus
@@ -128,14 +119,11 @@ function custom(it) {
   } else { const L = it.pose === 'dos' ? h : w, E = it.pose === 'dos' ? w : h; if (it.pose === 'dos') x.rotate(Math.PI / 2); for (const u of [.045, .058, .94, .953]) x.fillRect(-L / 2 + L * u, -E * .47, 1.4, E * .94); fit(x, i.t, L * .56, E * .46); x.fillText(i.t, -L * .1, 1); const a = (i.a || '').split(' ').at(-1); if (a) { fit(x, a, L * .2, E * .3); x.fillText(a, L * .325, 1) } }
   if (tinted.size > 80) tinted.clear(); tinted.set(key, c); return c;
 }
-const moitie = it => { const b = bkOf(it).w, w = widthOf(it); return [(w - .176) / 2, (b - w) / 2] }; // decalages du monde et de son livre
 function blit(c, it, x, z, k = 1) {
-  if (it.pose === 'monde' && !it.seul) { const [m, b] = moitie(it); blit(c, {...it, pose: 'dos'}, x + b * k, z, k); return blit(c, {...it, seul: 1}, x + m * k, z, k) }
-  const q = SP[nameOf(it)], r = s * dpr / PX * k, u = sx(x) + q.ox * r, v = sy(z * CT) + q.oy * r; !it.o && it.pose !== 'monde' && (it.c || it.cv) ? c.drawImage(it.c ? custom(it) : habille(it), u, v, q.w * r, q.h * r) : c.drawImage(A[q.a], q.x, q.y, q.w, q.h, u, v, q.w * r, q.h * r);
-  if (it.pose === 'monde') { const m = s * dpr * k; c.fillStyle = '#2a1a0e'; c.textAlign = 'center'; c.textBaseline = 'middle'; fit(c, info(it).t, .05 * m, .0066 * m); c.fillText(info(it).t, sx(x), sy(z * CT) - (.0095 * CT - .2291 * ST) * m) }
+  const q = SP[nameOf(it)], r = s * dpr / PX * k, u = sx(x) + q.ox * r, v = sy(z * CT) + q.oy * r; !it.o && (it.c || it.cv) ? c.drawImage(it.c ? custom(it) : habille(it), u, v, q.w * r, q.h * r) : c.drawImage(A[q.a], q.x, q.y, q.w, q.h, u, v, q.w * r, q.h * r);
   if (it.pose === 'dos' && it.p > 0 && it.p < info(it).pg) { const m = s * dpr * k; c.fillStyle = '#a3322a'; c.fillRect(sx(x) - .0022 * m, sy(z * CT) - YF * ST * m - .004 * m, .0044 * m, .022 * m) }
 }
-function shade(c, it, x, z, al = 1) { if (it.pose === 'monde' && !it.seul) { const [m, b] = moitie(it); shade(c, {...it, pose: 'dos'}, x + b, z, al); return shade(c, {...it, seul: 1}, x + m, z, al) } const q = SP[nameOf(it).replace(/_\d+$/, '')]?.s || SP[nameOf(it)].s; if (!q) return; const r = s * dpr / SHX; c.globalAlpha = al; c.drawImage(A[q.a], q.x, q.y, q.w, q.h, sx(x) + q.ox * r, sy(z * CT) + q.oy * r, q.w * r, q.h * r); c.globalAlpha = 1 }
+function shade(c, it, x, z, al = 1) { const q = SP[nameOf(it)].s; if (!q) return; const r = s * dpr / SHX; c.globalAlpha = al; c.drawImage(A[q.a], q.x, q.y, q.w, q.h, sx(x) + q.ox * r, sy(z * CT) + q.oy * r, q.w * r, q.h * r); c.globalAlpha = 1 }
 let raf = 0, lift = 0, busy = false; const wake = () => { if (!raf) raf = requestAnimationFrame(frame) };
 function frame() {
   raf = 0; if (!s) return; let mv = 0;
@@ -152,48 +140,20 @@ function draw() {
   if (h) { const p = pos.get(h.id); g.save(); g.shadowColor = '#0009'; g.shadowBlur = 26 * dpr; g.shadowOffsetY = 14 * dpr; g.shadowOffsetX = 8 * dpr; blit(g, h, p.x, p.z, 1.06); g.restore() }
 }
 
-// ---------------------------------------------------------------- monde vu de pres
-const near = (() => {
-  const c = $('n'), x = c.getContext('2d'), st = {}, ob = {}; let k, n = 0, fr = [], it, gh = 0, t0 = 0, view = 0, want = 0, idle = 0, on = 0, r = 0, orb = 0, rq = 0;
-  const loadS = w => st[w] ??= serie(`${w}_s`);
-  const loadO = w => ob[w] ??= serie(`${w}_o`);
-  const box = im => { const q = Math.max(c.width / im.width, c.height / im.height), w = im.width * q, h = im.height * q; return [(c.width - w) / 2, (c.height - h) * .47, w, h] };
-  function plaque(P, b) { const [a, d, , e] = P.map(([u, v]) => [b[0] + u * b[2], b[1] + v * b[3]]), t = info(it).t, w = 1000, h = 153; x.save(); x.transform((d[0] - a[0]) / w, (d[1] - a[1]) / w, (e[0] - a[0]) / h, (e[1] - a[1]) / h, a[0], a[1]); x.textAlign = 'center'; x.textBaseline = 'middle'; fit(x, t, 800, 100); x.fillStyle = '#f3d79a66'; x.fillText(t, w / 2, h / 2 + 5); x.fillStyle = '#2a1a0e'; x.fillText(t, w / 2, h / 2 + 1); x.restore() }
-  let acc; // image cumulee des pieces deja posees
-  function base() { acc = tmp(fr[0].width, fr[0].height); const a = acc.getContext('2d'); a.drawImage(fr[0], 0, 0); for (let i = 1; i <= n; i++) a.drawImage(fr[i], 0, 0) }
-  function paint(ts) {
-    r = 0; if (!on || !fr.length) return; const w = worldOf(it);
-    if (orb) { if (ts - idle > 1500 && !still) want = Math.sin((ts - idle - 1500) / 1500) * .62; view += (want - view) * .12; const F = D.orbit[w], i = clamp(Math.round((view + 1) / 2 * (F.length - 1)), 0, F.length - 1), im = orb[i], b = box(im); x.drawImage(im, ...b); plaque(F[i], b); if (!still || Math.abs(want - view) > .002) loop(); return }
-    const b = box(acc); x.globalAlpha = 1; x.drawImage(acc, ...b);
-    if (rq > n) { t0 ||= ts; const d = clamp((ts - t0) / (still ? 1 : 520)), e = 1 - (1 - d) ** 3; x.globalAlpha = clamp(d * 2.2); x.drawImage(fr[n + 1], b[0], b[1] - (1 - e) * b[3] * .035, b[2], b[3]); x.globalAlpha = 1; if (d >= 1) { n++; acc.getContext('2d').drawImage(fr[n], 0, 0); t0 = 0; thud(); count(); arrive(it, n) } loop() } else if (gh > .02 && fr[n + 1]) { x.globalAlpha = gh * .6; x.drawImage(fr[n + 1], ...b); x.globalAlpha = 1 }
-    plaque(D.plate[w], b);
-  }
-  const loop = () => { if (!r) r = requestAnimationFrame(paint) };
-  return {
-    size() { c.width = W * dpr; c.height = H * dpr; loop() },
-    async open(i, f) { it = i; gh = 0; orb = 0; const F = await loadS(worldOf(i)); if (it !== i) return; fr = F; n = rq = nPart(i, f); t0 = 0; base(); on = 1; app.classList.add('near'); zoom(i); loop() },
-    set(f, g) { const k = nPart(it, f); gh = g && k < NP[worldOf(it)] ? etape(it, f) + BASE - k : 0; if (k < n) { n = rq = k; t0 = 0; base() } rq = k; loop() }, get n() { return n },
-    async look(i) { const w = worldOf(i); const f = await loadO(w); if (it !== i || !on) return; view = want = 0; idle = performance.now() - 700; orb = f; loop() },
-    turn(d) { if (orb) { want = clamp(want - d, -1, 1); idle = performance.now() + 2500; $('hint').style.opacity = 0; loop() } }, rest() { if (orb) { want = Math.round((want + 1) * 4) / 4 - 1; loop() } }, get orb() { return !!orb },
-    close() { on = 0; it = null; orb = 0; app.classList.remove('near'); cv.style.transform = '' }
-  };
-})();
-function zoom(it) { const p = pos.get(it.id); if (!p) return; const x = X0 + (p.x + (it.pose === 'monde' ? moitie(it)[0] : 0)) * s, y = Y0 - (p.z + .13) * s, k = W * .67 / (.172 * s); cv.style.transformOrigin = `${x}px ${y}px`; cv.style.transform = `translate(${W / 2 - x}px,${H * .47 - y}px) scale(${k})` }
-
 // ---------------------------------------------------------------- interface
 let view = 'home', sel = null, tab = 'bois', ses = null, endP = 0;
 const byId = id => S.items.find(i => i.id === id), mmss = t => `${String(t / 60 | 0).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), 2600) }
-const PAGE = {deco: () => deco(), add: () => add(), fiche: () => fiche(), dive: () => dive(), world: () => world(), choose: () => choose(), prep: () => prep(), journal: () => journal(), mondes: () => mondes(), livre: () => livre(), couvs: () => couvs(), cam: () => cam(), end: () => end(), read: () => paintRead()};
+const PAGE = {deco: () => deco(), add: () => add(), fiche: () => fiche(), choose: () => choose(), prep: () => prep(), journal: () => journal(), livre: () => livre(), couvs: () => couvs(), cam: () => cam(), end: () => end(), read: () => paintRead()};
 function go(v, id) {
-  coupe(); view = v; sel = id ?? null; app.dataset.view = v; $('home').hidden = v !== 'home'; $('home').classList.remove('dim'); $('sheet').hidden = v === 'home' || v === 'read'; $('sheet').classList.toggle('low', v === 'dive'); $('read').hidden = v !== 'read'; $('hint').hidden = true;
-  if (!['read', 'dive', 'end'].includes(v)) near.close();
+  coupe(); view = v; sel = id ?? null; app.dataset.view = v; $('home').hidden = v !== 'home'; $('home').classList.remove('dim'); $('sheet').hidden = v === 'home' || v === 'read'; $('read').hidden = v !== 'read'; 
+  app.classList.toggle('near', v === 'read');
   app.scrollTop = 0; entete();
   PAGE[v]?.(); if (v !== 'home' && v !== 'read') { $('sheet').scrollTop = 0; $('sheet').focus({preventScroll: true}) }
 }
 function entete() {
-  const B = livres(), n = B.filter(i => i.pose === 'monde' && frac(i) >= 1).length, s = n > 1 ? 's' : '', N = S.cabs.length;
-  $('su').textContent = !B.length ? 'Ton étagère est prête' : `${B.length} livre${B.length > 1 ? 's' : ''}${n ? `, ${n} monde${s} construit${s}` : ''}`; $('vide').hidden = view !== 'home' || B.length > 0; $('ex').hidden = !demo;
+  const B = livres(), n = B.filter(i => frac(i) >= 1).length, N = S.cabs.length;
+  $('su').textContent = !B.length ? 'Ton étagère est prête' : pl(B.length, 'livre') + (n ? `, ${pl(n, 'terminé')}` : ''); $('vide').hidden = view !== 'home' || B.length > 0; $('ex').hidden = !demo;
   $('cab').hidden = N < 2 || view !== 'home'; $('cn').textContent = `Meuble ${S.cur + 1} sur ${N}`; $('jo').hidden = view !== 'home' || demo;
 }
 function meuble(i) { if (i < 0 || i >= S.cabs.length || i === S.cur) return; S.cur = i; sync(1); save(); entete() }
@@ -201,7 +161,7 @@ const ouest = id => S.cabs.findIndex(c => c.some(i => i.id === id)), va = id => 
 const head = (t, u = '', im = '') => `<div class="hd">${im && `<img alt="" src="${im}">`}<div><h2>${t}</h2>${u ? `<p>${u}</p>` : ''}</div><button class="x" data-a="close" aria-label="Fermer"><svg viewBox="0 0 20 20"><path d="M4 4l12 12M16 4L4 16"/></svg></button></div>`;
 const swatch = (a, i, on, c, n) => `<button class="sw" data-a="${a}" data-i="${i}" aria-pressed="${on}"><i style="background:${c}"></i>${n}</button>`;
 function cut(im, q, w, h, cover) { const c = tmp(w, h), k = (cover ? Math.max : Math.min)(w / q.w, h / q.h); c.getContext('2d').drawImage(im, q.x, q.y, q.w, q.h, (w - q.w * k) / 2, (h - q.h * k) / 2, q.w * k, q.h * k); return c.toDataURL('image/webp', .9) }
-const th = {}, thumb = n => th[n] ??= cut(A[SP[n].a], SP[n], 200, 200, 0), carte = (w, n = NP[w]) => th[`w${w}${n}`] ??= (() => { const q = SP[`${w}_${n}`]; return cut(A[q.a], {x: q.x + q.w * .03, y: q.y + q.h * .03, w: q.w * .94, h: q.h * .94}, 330, 440, 1) })();
+const th = {}, thumb = n => th[n] ??= cut(A[SP[n].a], SP[n], 200, 200, 0);
 const coverUrl = b => { if (b.cv && !b.c) { const e = couv(b.cv); if (e) return e.url; if (b.cv.startsWith('ol:')) return vignette(b.cv); b = {...b, c: teinte(b.t)} } if (b.k == null && !b.c) b = {...b, c: teinte(b.t)}; const it = {k: b.k, c: b.c, t: b.t, a: b.a, pg: b.pg, pose: 'face'}, n = nameOf(it), q = SP[n], key = n + (b.c || '') + b.t; return th[key] ??= b.c ? cut(custom(it), {x: 0, y: q.h * .05, w: q.w, h: q.h * .95}, 160, 240, 1) : cut(A[q.a], {...q, y: q.y + q.h * .05, h: q.h * .95}, 160, 240, 1) };
 function deco() {
   $('sheet').innerHTML = head('Décorer') + `<div class="tabs" role="group" aria-label="Que changer">${[['bois', 'Bois'], ['mur', 'Mur'], ['objets', 'Objets']].map(([k, n]) => `<button data-a="tab" data-i="${k}" aria-pressed="${tab === k}">${n}</button>`).join('')}</div><div class="row">` +
@@ -256,58 +216,30 @@ async function couvs() {
 }
 const rank = i => frac(i) >= 1 ? 2 : i.p ? 0 : 1, state = b => !b.p ? 'Commencer' : b.p < b.pg ? `Page ${b.p}` : 'Relire';
 function choose() { const l = livres().sort((a, b) => rank(a) - rank(b) || (b.vu || b.le || 0) - (a.vu || a.le || 0)).slice(0, 8); $('sheet').innerHTML = head(l.length ? 'Que lis-tu ?' : 'Ajoute d\'abord un livre') + (l.length ? `<ul>${l.map(i => li(info(i), 'start', i.id, state(info(i)))).join('')}</ul><p class="tip">Tu peux aussi toucher n'importe quel livre de l'étagère.</p>` : '<div class="b"><button data-a="add">Ajouter un livre</button></div>') }
-const worldRow = (it, a) => `<div class="mo">${WK.map(k => `<button data-a="${a}" data-i="${k}" aria-pressed="${worldOf(it) === k}"><img alt="" src="${carte(k)}"><b>${WORLDS[k]}</b></button>`).join('')}</div>`;
-const avance = it => `<div class="pt" role="img" aria-label="${pieces(it)} pièces sur ${nb(it)}">${PIECES[worldOf(it)].map((_, i) => `<i class="${i < pieces(it) ? 'on' : ''}"></i>`).join('')}</div>`;
 function fiche() {
   const it = byId(sel); if (it.o) { $('sheet').innerHTML = head(OBJ[it.o][0]) + `<div class="b"><button class="s" data-a="del">Retirer de l'étagère</button></div>`; return }
   const b = info(it), pc = Math.round(frac(it) * 100);
   $('sheet').innerHTML = head(esc(b.t), esc([b.a, (it.pgx ? 'environ ' : '') + b.pg + ' pages'].filter(Boolean).join(', ')), coverUrl(b)) + `<div class="pr"><i style="width:${pc}%"></i></div><p class="tip l">${pc >= 100 ? 'Terminé' : b.p ? `Page ${b.p}, ${pc} % du livre` : 'Pas encore commencé'}</p>` +
-    `<div class="b m">${it.k == null ? `<button class="s" data-a="livre" data-i="${it.id}">Modifier</button>` : ''}${pc < 100 ? '<button class="s" data-a="lu">Déjà lu</button>' : ''}</div><h3>Sur l'étagère</h3><div class="tabs">${[['monde', 'Monde'], ['dos', 'Dos'], ['face', 'Face'], ['pile', 'Couché']].map(([k, n]) => `<button data-a="pose" data-i="${k}" aria-pressed="${it.pose === k}">${n}</button>`).join('')}</div>` +
-    (it.pose === 'monde' ? `<h3>Son monde miniature : ${pl(pieces(it))} sur ${nb(it)}</h3>${worldRow(it, 'setw')}` : `<h3>Couleur de la reliure</h3><div class="cols">${TINT.map(c => `<button data-a="col" data-i="${c}" aria-label="Couleur ${c}" aria-pressed="${it.c === c}" style="background:${c}"></button>`).join('')}</div>${it.c && (it.k != null || it.cv) ? `<p class="tip l"><button class="s" data-a="col" data-i="">Remettre la couverture d'origine</button></p>` : ''}`) +
+    `<div class="b m">${it.k == null ? `<button class="s" data-a="livre" data-i="${it.id}">Modifier</button>` : ''}${pc < 100 ? '<button class="s" data-a="lu">Déjà lu</button>' : ''}</div><h3>Sur l'étagère</h3><div class="tabs">${[['dos', 'Dos'], ['face', 'Face'], ['pile', 'Couché']].map(([k, n]) => `<button data-a="pose" data-i="${k}" aria-pressed="${it.pose === k}">${n}</button>`).join('')}</div>` +
+    `<h3>Couleur de la reliure</h3><div class="cols">${TINT.map(c => `<button data-a="col" data-i="${c}" aria-label="Couleur ${c}" aria-pressed="${it.c === c}" style="background:${c}"></button>`).join('')}</div>${it.c && (it.k != null || it.cv) ? `<p class="tip l"><button class="s" data-a="col" data-i="">Remettre la couverture d'origine</button></p>` : ''}` +
     `${S.cabs.length > 1 ? '<p class="tip l"><button class="s" data-a="autre">Mettre dans le meuble suivant</button></p>' : ''}<div class="b"><button class="s" data-a="del">Retirer</button><button data-a="start" data-i="${it.id}">Lire</button></div>`;
 }
-let gagne = null; // pieces posees par la seance qui vient de finir
-function dive() {
-  const it = byId(sel), b = info(it), a = pieces(it), n = nb(it), f = a === n, L = PIECES[worldOf(it)], g = gagne; gagne = null;
-  $('sheet').innerHTML = head(g?.length ? (f ? 'Ton monde est terminé' : 'Ton monde a grandi') : WORLDS[worldOf(it)], g?.length ? `${pl(g.length)} en plus : ${esc(g.length > 3 ? g.slice(0, 2).join(', ') + ` et ${g.length - 2} autres` : g.join(', '))}` : `Le monde de ${esc(b.t)}`) + avance(it) +
-    `<p class="tip l">${f ? 'Fais glisser le doigt sur l\'image pour regarder dedans.' : `${pl(a)} sur ${n}. Prochaine : <b>${L[a]}</b>, page ${pageDe(it, a + 1)}`}</p><div class="b"><button class="s" data-a="edit" data-i="${it.id}">Modifier</button>${f ? `<button data-a="replay" data-i="${it.id}">Revoir</button>` : `<button data-a="start" data-i="${it.id}">Continuer à lire</button>`}</div>`;
-  near.open(it).then(() => { if (f && nPart(it) === near.n) near.look(it) });
-}
-function mondes() {
-  const l = livres().filter(i => i.pose === 'monde' || (i.p > 0 && i.vu)).sort((a, b) => (b.vu || 0) - (a.vu || 0));
-  $('sheet').innerHTML = head('Mes mondes', l.length ? 'Un monde par livre, construit page après page' : '') + (l.length ? `<div class="mo">${l.map(i => `<button data-a="ouvre" data-i="${i.id}"><img alt="" src="${carte(worldOf(i), nPart(i))}"><b>${esc(info(i).t)}</b><span>${fini(i) ? 'Terminé' : `${pieces(i)} sur ${nb(i)} pièces`}</span></button>`).join('')}</div>` : `${suite('rue')}<p class="ex">Chaque livre que tu lis construit son propre petit monde. Il grandit à chaque séance, et reste sur l'étagère à côté du livre.</p><div class="b"><button data-a="${livres().length ? 'choose' : 'add'}">${livres().length ? 'Commencer à lire' : 'Ajouter un livre'}</button></div>`);
-}
-const suite = w => `<div class="su" role="img" aria-label="Le monde au début, au milieu et à la fin du livre">${[[2, 'Page 1'], [BASE + 6, 'Au milieu'], [NP[w], 'À la fin']].map(([n, t]) => `<figure><img alt="" src="${carte(w, n)}"><figcaption>${t}</figcaption></figure>`).join('')}</div>`;
 const DUREE = [15, 25, 45, 60, 0];
-function prep() {
-  const it = byId(sel), b = info(it), a = pieces(it), en = b.p > 0 && b.p < b.pg, w = worldOf(it);
-  $('sheet').innerHTML = head(esc(b.t), en ? `Tu reprends à la page ${b.p}` : 'Ta lecture va construire un monde') +
-    (en ? `<div class="su du2"><figure><img alt="" src="${carte(w, nPart(it))}"><figcaption>Maintenant</figcaption></figure><figure><img alt="" src="${carte(w)}"><figcaption>À la fin du livre</figcaption></figure></div>${avance(it)}<p class="tip l">Prochaine pièce : <b>${PIECES[w][a]}</b>, page ${pageDe(it, a + 1)}</p>`
-      : `${worldRow(it, 'pickw')}<p class="ex">Choisis-le. Il se construit pièce par pièce au fil des pages, puis reste sur l'étagère à côté du livre.</p><p class="tip l"><button class="s lien" data-a="apercu">Voir comment il se construit</button></p>`) +
-    `<h3>Durée de la séance</h3><div class="tabs">${DUREE.map(m => `<button data-a="min" data-i="${m}" aria-pressed="${S.min === m}">${m ? m + ' min' : 'Libre'}</button>`).join('')}</div><div class="b"><button data-a="begin" data-i="${it.id}">Commencer à lire</button></div>`;
-}
-let annT; function arrive(it, n) { // une piece vient d'etre posee
-  if (view !== 'read' || !ses || n <= BASE) return; $('an').innerHTML = `<span>${ses.tl != null ? `Pièce ${n - BASE} sur ${nb(it)}` : 'Nouvelle pièce'}</span><b>${PIECES[worldOf(it)][n - BASE - 1]}</b>`; $('an').classList.add('on'); clearTimeout(annT); annT = setTimeout(() => $('an').classList.remove('on'), ses.tl != null ? 1500 : 6000); if (ses.tl == null) [659, 988].forEach((f, i) => tone(f, 1.6, .035, 'sine', i * .16));
-}
+function prep() { const it = byId(sel), b = info(it), en = b.p > 0 && b.p < b.pg; $('sheet').innerHTML = head(esc(b.t), en ? `Tu reprends à la page ${b.p} sur ${b.pg}` : esc(b.a || ''), coverUrl(b)) + `${en ? `<div class="pr"><i style="width:${frac(it) * 100}%"></i></div>` : ''}<h3>Durée de la séance</h3><div class="tabs">${DUREE.map(m => `<button data-a="min" data-i="${m}" aria-pressed="${S.min === m}">${m ? m + ' min' : 'Libre'}</button>`).join('')}</div><div class="b"><button data-a="begin" data-i="${it.id}">Commencer à lire</button></div>` }
 const jour = t => { const d = new Date(t); d.setHours(12, 0, 0, 0); return Math.round(d / 864e5) }, duree = m => m < 60 ? `${m} min` : `${m / 60 | 0} h ${String(m % 60).padStart(2, '0')}`;
 function journal() {
   const L = S.log, J = new Set(L.map(l => jour(l.d))), h = jour(Date.now()); let n = 0, k = J.has(h) ? h : h - 1; while (J.has(k)) { n++; k-- } const w = (new Date().getDay() + 6) % 7, sem = L.filter(l => jour(l.d) >= h - w), som = (l, c) => l.reduce((a, b) => a + b[c], 0), F = livres().filter(i => frac(i) >= 1).length;
   $('sheet').innerHTML = head('Journal de lecture') + `<div class="sem" role="img" aria-label="${new Set(sem.map(l => jour(l.d))).size} jours de lecture cette semaine">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => `<span class="${J.has(h - w + i) ? 'on' : ''}${i === w ? ' auj' : ''}">${d}</span>`).join('')}</div><dl>${[[duree(som(sem, 'm')), 'cette semaine'], [n, n > 1 ? 'jours de suite' : 'jour de suite'], [som(L, 'p'), 'pages lues'], [F, F > 1 ? 'livres finis' : 'livre fini']].map(([a, b]) => `<div><dt>${b}</dt><dd>${a}</dd></div>`).join('')}</dl>` +
     (L.length ? `<h3>Dernières séances</h3><ul class="lg">${L.slice(-8).reverse().map(l => `<li><b>${esc(l.t)}</b><span>${new Date(l.d).toLocaleDateString('fr-FR', {weekday: 'short', day: 'numeric', month: 'short'})}, ${duree(l.m)}, ${l.p} page${l.p > 1 ? 's' : ''}</span></li>`).join('')}</ul>` : '<p class="tip">Tes séances de lecture apparaîtront ici.</p>');
 }
-function paintRead() { const it = byId(ses.id); $('rt').textContent = info(it).t; $('ra').innerHTML = Object.keys(AMB).map(k => `<button data-a="amb" data-i="${k}" aria-pressed="${S.sound === k}">${AMB[k][0]}</button>`).join(''); $('read').classList.toggle('fast', ses.tl != null); $('an').classList.remove('on'); $('sp').textContent = ses.tl != null ? 'Fermer' : 'Terminer'; $('pp').hidden = ses.tl != null; $('pp').textContent = ses.run ? 'Pause' : 'Reprendre'; $('tm').textContent = mmss(aff()); count() }
-function count() {
-  if (!ses || view !== 'read') return; const it = byId(ses.id), N = nb(it), f = liveP(), e = etape(it, f), k = Math.floor(e + 1e-6); $('pb').hidden = ses.tl != null;
-  if (ses.tl != null) { $('rn').textContent = ses.ap ? 'Voilà ce que ta lecture va construire' : 'Construit page après page'; return }
-  if (k >= N) { $('rn').textContent = 'Toutes les pièces sont là'; $('pb').hidden = true; return } const r = Math.max(1, Math.ceil(pageDe(it, k + 1) - f * info(it).pg));
-  $('rn').innerHTML = `Prochaine pièce : <b>${PIECES[worldOf(it)][k]}</b><br>dans environ ${pl(r, 'page')}`; $('pb').firstChild.style.width = clamp(1 - r / Math.max(1, pageDe(it, k + 1) - (k ? pageDe(it, k) : 0))) * 100 + '%';
-}
+function paintRead() { const it = byId(ses.id); $('rt').textContent = info(it).t; $('ra').innerHTML = Object.keys(AMB).map(k => `<button data-a="amb" data-i="${k}" aria-pressed="${S.sound === k}">${AMB[k][0]}</button>`).join(''); { const u = coverUrl(info(it)); if ($('co').src !== u) $('co').src = u } $('pp').textContent = ses.run ? 'Pause' : 'Reprendre'; $('tm').textContent = mmss(aff()); count() }
+function count() { if (!ses || view !== 'read') return; const it = byId(ses.id), b = info(it), f = liveP(); $('rn').textContent = `Environ page ${Math.round(f * b.pg)} sur ${b.pg}`; $('pb').firstChild.style.width = f * 100 + '%' }
 // le temps suit l'horloge : il reste juste si le telephone se verrouille ou si la page se ferme
 const MAXI = 4 * 3600, ecoule = () => Math.min(ses.total || MAXI, (ses.acc + (ses.run ? Date.now() - ses.t0 : 0)) / 1000), aff = () => ses.total ? Math.ceil(ses.total - ecoule()) : ecoule();
 const allure = () => { const l = S.log.filter(x => x.m > 2).slice(-10), m = l.reduce((a, b) => a + b.m, 0); return m ? clamp(l.reduce((a, b) => a + b.p, 0) / m, .2, 4) : .8 }; // pages par minute
-const note = () => { S.ses = ses && ses.tl == null ? {...ses} : null; save() };
+const note = () => { S.ses = ses ? {...ses} : null; save() };
 let verrou; const eveil = async on => { try { if (on && !verrou && navigator.wakeLock) { verrou = await navigator.wakeLock.request('screen'); verrou.addEventListener('release', () => { verrou = null }); if (!ses) eveil(0) } else if (!on) { const v = verrou; verrou = null; await v?.release() } } catch {} };
-const TL = 14, liveP = () => { const it = byId(ses.id), b = info(it), f = it.p >= b.pg ? 0 : it.p / b.pg; return ses.tl != null ? ses.from + (1 - ses.from) * clamp(ses.tl / TL) : clamp(f + ecoule() / 60 * allure() / b.pg) };
+const liveP = () => { const it = byId(ses.id), b = info(it), f = it.p >= b.pg ? 0 : it.p / b.pg; return clamp(f + ecoule() / 60 * allure() / b.pg) };
 let finP = 0, finM = 0;
 function end() { const it = byId(ses.id), b = info(it), deb = b.p >= b.pg ? 0 : b.p; finM = Math.max(1, Math.round(ecoule() / 60)); endP = Math.min(b.pg, deb + Math.max(1, Math.round(finM * allure()))); $('sheet').innerHTML = head('Belle séance', `${duree(finM)} avec ${esc(b.t)}`) + `<h3><label for="ep">Tu es à quelle page ?</label></h3><div class="step"><button class="s" data-a="pg" data-i="-1" aria-label="Une page de moins">−</button><input id="ep" inputmode="numeric" value="${endP}" autocomplete="off"><button class="s" data-a="pg" data-i="1" aria-label="Une page de plus">+</button></div><p class="tip">sur ${it.pgx ? 'environ ' : ''}${b.pg}, tu avais commencé à la page ${deb}</p><div class="b"><button class="s" data-a="fin">J'ai fini le livre</button><button data-a="ok">Enregistrer</button></div>`; $('ep').onfocus = e => e.target.select(); $('ep').oninput = e => { endP = clamp(parseInt(e.target.value) || 0, 0, b.pg) } }
 
@@ -318,20 +250,12 @@ function place(it) {
   const u = units(sh).sort((a, b) => a.x - b.x); let best = [-1, 0], e = -LIM; if (!it.o) { let g = -LIM; for (const a of [...u, {x: LIM, w: 0}]) { if (a.x - a.w / 2 - g >= w - 1e-6) { best = [9, g + w / 2]; break } g = a.x + a.w / 2 } } for (const a of [...u, {x: LIM, w: 0}]) { const d = a.x - a.w / 2 - e; if (d > best[0]) best = [d, e + d / 2]; e = a.x + a.w / 2 }
   it.sh = sh; it.x = best[1]; S.items.push(it); pos.set(it.id, {x: it.x, z: sh * SPC + .16}); sync(); setTimeout(thud, still ? 0 : 280); save(); return true;
 }
-function installe(it) { // le monde prend place a cote du livre, dans un autre meuble s'il le faut
-  if (it.pose === 'monde') return true; const pose = () => { it.pose = 'monde'; delete it.stk }, w = {...it, pose: 'monde'}; if (used(it.sh) - (it.stk ? 0 : widthOf(it)) + widthOf(w) <= LIM * 2 || [0, 1, 2, 3].some(i => room4(i, widthOf(w)))) return refit(it, pose);
-  S.items = S.items.filter(i => i !== it); pose(); return place(it);
-}
-function repare2() { // etageres enregistrees avant que le livre reste a cote de son monde
-  const m = S.cur; for (let c = 0, n = S.cabs.length; c < n; c++) { S.cur = c; for (let h = 0; h < 4; h++) while (used(h) > LIM * 2 + 1e-6) { const it = S.items.filter(i => i.sh === h).at(-1); S.items = S.items.filter(i => i !== it); delete it.stk; const w = widthOf(it), t = [3, 2, 1, 0].find(i => room4(i, w)); if (t != null) { it.sh = t; S.items.push(it) } else { it.sh = 3; const k = S.cabs.findIndex((x, i) => i > c && i >= n && [3, 2, 1, 0].some(j => { S.cur = i; const ok = room4(j, w); S.cur = c; if (ok) it.sh = j; return ok })); k >= 0 ? S.cabs[k].push(it) : S.cabs.push([it]) } } } S.cur = m;
-}
 const nid = () => Math.max(0, ...tous().map(i => i.id)) + 1, keep = f => { const y = $('sheet').scrollTop; f(); $('sheet').scrollTop = y };
 function refit(it, change) { // change la pose ou la taille d'un livre en lui trouvant une place
   const old = structuredClone(S.items), from = it.sh; change(); if (used(it.sh) > LIM * 2) { it.sh = -1; const w = widthOf(it), to = [0, 1, 2, 3].filter(i => room4(i, w)).sort((a, b) => Math.abs(a - from) - Math.abs(b - from))[0]; if (to == null) { S.items = old; sync(); toast('Pas assez de place : retire ou couche quelques livres'); return false } it.sh = to; toast('Déplacé là où il y a de la place') } sync(); save(); return true;
 }
 const act = {
-  close() { if (view === 'end') return act.ok(); if (view === 'livre' && sel == null && brouillon?.cv) { oublie(brouillon.cv); brouillon = null } go(['couvs', 'livre'].includes(view) && sel != null ? 'fiche' : 'home', ['couvs', 'livre'].includes(view) ? sel : null) }, journal() { go('journal') }, mondes() { go('mondes') }, ouvre(i) { va(+i); const it = byId(+i); if (it.pose !== 'monde' && !installe(it)) return; go('dive', it.id) },
-  async apercu() { const id = sel; await act.begin(id, 0); if (!ses) return; ses.from = 0; ses.tl = 0; ses.ap = 1; paintRead() }, cab(i) { meuble(S.cur + +i) }, livre(i) { go('livre', +i) }, couvs(i) { go('couvs', +i) },
+  close() { if (view === 'end') return act.ok(); if (view === 'livre' && sel == null && brouillon?.cv) { oublie(brouillon.cv); brouillon = null } go(['couvs', 'livre'].includes(view) && sel != null ? 'fiche' : 'home', ['couvs', 'livre'].includes(view) ? sel : null) }, journal() { go('journal') }, cab(i) { meuble(S.cur + +i) }, livre(i) { go('livre', +i) }, couvs(i) { go('couvs', +i) },
   exemple() { demo = true; S = pret(structuredClone(EX)); sync(1); paintBg(); go('home') }, quitte() { location.reload() }, isbn(n) { trouve(n) },
   lu() { const it = byId(sel); it.p = info(it).pg; it.fin = Date.now(); save(); wake(); entete(); keep(fiche) }, min(i) { S.min = +i; save(); keep(prep) },
   cv(k) { const it = byId(sel); if (couvre(it, k)) go('fiche', it.id) }, async clic() { const v = $('v'); if (!v?.videoWidth) return; const q = v.getBoundingClientRect(), z = Math.max(q.width / v.videoWidth, q.height / v.videoHeight), h = q.height * .92, w = h * 2 / 3; tone(900, .08, .05); await recu(decoupe(v, v.videoWidth, v.videoHeight, [.5 - w / z / v.videoWidth / 2, .5 - h / z / v.videoHeight / 2, w / z / v.videoWidth, h / z / v.videoHeight])) },
@@ -339,28 +263,26 @@ const act = {
   tab(i) { tab = i; deco() }, wall(i) { S.wall = +i; paintBg(); keep(deco); save() }, wood(i) { S.wood = +i; paintBg(); keep(deco); save() },
   obj(i) { if (place({id: nid(), o: i})) toast(`${OBJ[i][0]} : fais glisser pour déplacer`) }, have() { toast('Ce livre est déjà sur ton étagère') },
   put(i) { pose1(R[i]) }, mine(t) { brouillon = {t, a: '', pg: 0}; go('livre') }, scan() { ouvreCam('code') }, photo(i) { ouvreCam('photo', i ? +i : null) },
-  pose(i) { const it = byId(sel); if (it.pose === i) return; refit(it, () => { it.pose = i; delete it.stk }); keep(fiche) }, setw(i) { byId(sel).w = i; wake(); keep(fiche); save() }, pickw(i) { byId(sel).w = i; wake(); keep(prep); save() },
-  col(i) { const it = byId(sel); refit(it, () => { if (i) it.c = i; else delete it.c }); keep(fiche) },
+  pose(i) { const it = byId(sel); if (it.pose === i) return; refit(it, () => { it.pose = i; delete it.stk }); keep(fiche) }, col(i) { const it = byId(sel); refit(it, () => { if (i) it.c = i; else delete it.c }); keep(fiche) },
   del() { const it = byId(sel), n = it.o ? OBJ[it.o][0] : info(it).t; S.items = S.items.filter(i => i !== it); if (it.cv?.startsWith('ph:') && !livres().some(i => i.cv === it.cv)) oublie(it.cv); if (!S.items.length && S.cabs.length > 1) { S.cabs.splice(S.cur, 1); S.cur = Math.max(0, S.cur - 1); sync(1) } sync(); save(); go('home'); toast(`${n} : retiré de l'étagère`) },
   edit(i) { go('fiche', +i) }, start(i) { va(+i); go('prep', +i) },
-  async begin(i, from) { const it = byId(+i); if (!it) return go('home'); ses = {id: it.id, acc: 0, t0: Date.now(), total: (S.min ?? 25) * 60, run: true}; if (from == null) { note(); eveil(1) } go('read'); ambience(S.sound); noise(.3, .06, 2400); await near.open(it, from ?? liveP()); count() },
-  async replay(i) { await act.begin(i, 0); if (!ses) return; ses.from = 0; ses.tl = 0; ses.run = true; paintRead() },
+  begin(i) { const it = byId(+i); if (!it) return go('home'); ses = {id: it.id, acc: 0, t0: Date.now(), total: (S.min ?? 25) * 60, run: true}; note(); eveil(1); go('read'); ambience(S.sound); noise(.3, .06, 2400) },
   amb(i) { S.sound = i; ambience(ses.run && i); paintRead(); save() }, pause() { if (ses.run) ses.acc += Date.now() - ses.t0; ses.t0 = Date.now(); ses.run = !ses.run; note(); eveil(ses.run); ambience(ses.run && S.sound); paintRead() },
-  stop() { if (ses.tl != null) { ambience(); const id = ses.id, ap = ses.ap; ses = null; return go(ap ? 'prep' : 'dive', id) } if (ses.run) ses.acc += Date.now() - ses.t0; ses.run = false; note(); eveil(0); ambience(); [523, 659, 784].forEach((f, i) => tone(f, 1.4, .05, 'sine', i * .14)); navigator.vibrate?.([80, 60, 80]); go('end') },
+  stop() { if (ses.run) ses.acc += Date.now() - ses.t0; ses.run = false; note(); eveil(0); ambience(); [523, 659, 784].forEach((f, i) => tone(f, 1.4, .05, 'sine', i * .14)); navigator.vibrate?.([80, 60, 80]); go('end') },
   done(p) {
-    const it = byId(ses.id), b = info(it), relu = b.p >= b.pg, deb = relu ? 0 : b.p, vu = deb / b.pg, av = relu ? nb(it) : pieces(it); if (p >= b.pg) { [523, 659, 784, 1047].forEach((f, i) => tone(f, 1.8, .05, 'sine', i * .15)); it.fin = Date.now() }
-    S.log.push({d: Date.now(), id: it.id, t: b.t, m: finM, p: Math.max(0, p - deb)}); it.vu = Date.now(); if (!relu) it.p = p; ses = null; S.ses = null; installe(it); save(); wake(); gagne = PIECES[worldOf(it)].slice(av, pieces(it)); go('dive', it.id); if (!relu && nPart(it) > nPart(it, vu)) near.open(it, vu).then(() => { near.set(frac(it)); if (frac(it) >= 1) setTimeout(() => { if (view === 'dive' && sel === it.id) near.look(it) }, 1500) })
+    const it = byId(ses.id), b = info(it), relu = b.p >= b.pg, deb = relu ? 0 : b.p, n = Math.max(0, p - deb), fin = p >= b.pg; if (fin) { [523, 659, 784, 1047].forEach((f, i) => tone(f, 1.8, .05, 'sine', i * .15)); it.fin = Date.now() }
+    S.log.push({d: Date.now(), id: it.id, t: b.t, m: finM, p: n}); it.vu = Date.now(); if (!relu) it.p = p; ses = null; S.ses = null; save(); wake(); go('home'); toast(fin ? `Bravo, tu as fini ${b.t}` : `Séance enregistrée : ${pl(n, 'page')}, ${duree(finM)}`);
   },
   pg(i) { endP = clamp(endP + +i, 0, info(byId(ses.id)).pg); $('ep').value = endP }, fin() { act.done(info(byId(ses.id)).pg) }, ok() { act.done(endP) }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) { au(); act[b.dataset.a](b.dataset.i) } });
 addEventListener('keydown', e => { if (e.key === 'Escape' && view !== 'home' && view !== 'read') act.close() });
-let last = 0; setInterval(() => { const n = performance.now(), dt = Math.min(1.5, (n - last) / 1000); last = n; if (!ses || view !== 'read' || !ses.run) return; if (ses.tl != null) { if (near.n < nPart(byId(ses.id), liveP()) - 1) return; ses.tl += dt; near.set(liveP()); count(); if (ses.tl > TL + 1.1) act.stop(); return } $('tm').textContent = mmss(aff()); near.set(liveP(), 1); count(); if (ecoule() >= (ses.total || MAXI)) act.stop() }, 250);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ses?.run && ses.tl == null) eveil(1) });
+setInterval(() => { if (!ses || view !== 'read' || !ses.run) return; $('tm').textContent = mmss(aff()); count(); if (ecoule() >= (ses.total || MAXI)) act.stop() }, 250);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ses?.run) eveil(1) });
 
 // ---------------------------------------------------------------- doigt : toucher et deplacer
 let dr = null; const loc = e => { const r = cv.getBoundingClientRect(), a = app.getBoundingClientRect(); return [e.clientX - a.left, e.clientY - a.top] };
-const boxOf = it => { const p = pos.get(it.id), q = SP[nameOf(it)], r = s / PX; const m = it.pose === 'monde' ? moitie(it)[0] : 0; return [X0 + (p.x + m) * s + q.ox * r - 2 * m * s, Y0 - p.z * CT * s + q.oy * r, q.w * r + 2 * m * s, q.h * r] };
+const boxOf = it => { const p = pos.get(it.id), q = SP[nameOf(it)], r = s / PX; return [X0 + p.x * s + q.ox * r, Y0 - p.z * CT * s + q.oy * r, q.w * r, q.h * r] };
 function hit(x, y) { let b, d = 14; for (const it of S.items) { const [u, v, w, h] = boxOf(it), hh = it.o === 'lierre' ? Math.min(h, .16 * s) : h, dx = Math.max(u - x, 0, x - u - w), dy = Math.max(v - y, 0, y - v - hh), q = dx + dy + (w > 60 ? .5 : 0); if (q < d) { d = q; b = it } } return b }
 cv.addEventListener('pointerdown', e => { if (dr || !['home', 'deco', 'fiche'].includes(view)) return; const [x, y] = loc(e), it = hit(x, y); cv.setPointerCapture(e.pointerId); const p = it && pos.get(it.id); dr = {id: e.pointerId, x, y, it, ox: it && x - (X0 + p.x * s), oy: it && y - (Y0 - p.z * CT * s)} });
 cv.addEventListener('pointermove', e => {
@@ -372,12 +294,12 @@ cv.addEventListener('pointermove', e => {
   else if (room4(sh, widthOf(it))) { it.sh = sh; it.x = p.x; dr.ok = 1 } else { const b = dr.base.find(b => b.id === it.id); it.sh = b.sh; it.x = b.x; if (b.stk) it.stk = b.stk; dr.ok = 0 }
   for (let i = 0; i < 4; i++) settle(i); wake();
 });
-const up = e => { if (!dr || e.pointerId !== dr.id) return; const d = dr; dr = null; $('home').classList.remove('dim'); if (d.mv) { sync(); save(); thud(); if (!d.ok) toast('Cette étagère est pleine'); if (view === 'fiche') go('home'); return } if (!d.it) { const [x, y] = loc(e); if (view !== 'home') go('home'); else if (Math.abs(x - d.x) > 60 && Math.abs(x - d.x) > 2 * Math.abs(y - d.y)) meuble(S.cur + (x < d.x ? 1 : -1)); return } if (e.type === 'pointercancel') return; d.it.pose === 'monde' ? go('dive', d.it.id) : go('fiche', d.it.id) };
+const up = e => { if (!dr || e.pointerId !== dr.id) return; const d = dr; dr = null; $('home').classList.remove('dim'); if (d.mv) { sync(); save(); thud(); if (!d.ok) toast('Cette étagère est pleine'); if (view === 'fiche') go('home'); return } if (!d.it) { const [x, y] = loc(e); if (view !== 'home') go('home'); else if (Math.abs(x - d.x) > 60 && Math.abs(x - d.x) > 2 * Math.abs(y - d.y)) meuble(S.cur + (x < d.x ? 1 : -1)); return } if (e.type === 'pointercancel') return; go('fiche', d.it.id) };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-{ const n = $('n'); let q = null; n.addEventListener('pointerdown', e => { q = e.clientX; n.setPointerCapture(e.pointerId) }); n.addEventListener('pointermove', e => { if (q == null) return; near.turn((e.clientX - q) / W * 2.4); q = e.clientX }); for (const t of ['pointerup', 'pointercancel']) n.addEventListener(t, () => { q = null; near.rest() }) }
+
 
 try { await Promise.race([Promise.all([document.fonts.load("400 40px 'Libre Caslon Text'", 'éà'), document.fonts.load('600 16px Figtree')]), new Promise(r => setTimeout(r, 2500))]) } catch {}
-repare2(); sync(1); size(); new ResizeObserver(() => { if (app.clientWidth !== W || app.clientHeight !== H) { size(); paintBg() } }).observe(app);
-await paintBg(); if (S.ses && byId(S.ses.id)) { ses = {...S.ses}; if (!ses.run || ecoule() >= (ses.total || MAXI)) { if (ses.run) { ses.acc = (ses.total || MAXI) * 1000; ses.run = false } go(ses.total && ecoule() >= ses.total || !ses.total && ecoule() >= MAXI ? 'end' : 'read') } else { go('read'); eveil(1) } if (view === 'read') near.open(byId(ses.id), liveP()).then(count) } else go('home'); requestAnimationFrame(() => document.body.classList.add('ready'));
+sync(1); size(); new ResizeObserver(() => { if (app.clientWidth !== W || app.clientHeight !== H) { size(); paintBg() } }).observe(app);
+await paintBg(); if (S.ses && byId(S.ses.id)) { ses = {...S.ses}; if (!ses.run || ecoule() >= (ses.total || MAXI)) { if (ses.run) { ses.acc = (ses.total || MAXI) * 1000; ses.run = false } go(ses.total && ecoule() >= ses.total || !ses.total && ecoule() >= MAXI ? 'end' : 'read') } else { go('read'); eveil(1) } } else go('home'); requestAnimationFrame(() => document.body.classList.add('ready'));
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
-window.maquette = {get S() { return S }, near, go, act, boxOf, nPart, pieces, get ses() { return ses }, get view() { return view }};
+window.maquette = {get S() { return S }, go, act, boxOf, get ses() { return ses }, get view() { return view }};

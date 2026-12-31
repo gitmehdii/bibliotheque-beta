@@ -52,22 +52,17 @@ ul{list-style:none;margin:12px 0 0;padding:0}li button{display:flex;width:100%;a
 .sem{display:flex;justify-content:space-between}.sem span{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--soft);font-weight:600;color:var(--dim)}.sem .on{background:var(--gold);color:#2c1a08}.sem .auj{box-shadow:0 0 0 2px var(--pap),0 0 0 4px var(--nut)}
 dl{display:grid;grid-template-columns:1fr 1fr;gap:16px 10px;margin:20px 0 4px}dl div{display:flex;flex-direction:column-reverse}dt{color:var(--dim);font-size:15px}dd{margin:0;font:400 26px 'Libre Caslon Text',Georgia,serif}.lg li{padding:8px 0}.lg b{display:block}.lg span{color:var(--dim);font-size:14px}li img{object-fit:cover;background:var(--soft)}#sheet{max-height:72%}#sheet.low{max-height:58%}.tabs button{font-size:15px}
 #home{gap:7px;padding-left:12px;padding-right:12px}#home button{padding:0 4px;font-size:15px}
-.mo{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;margin-top:6px}.mo button{padding:0;text-align:left;font-weight:500;font-size:14px;line-height:1.25;color:var(--dim);display:flex;flex-direction:column}.mo img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;margin-bottom:8px;box-shadow:0 3px 12px #0005}.mo b{font-size:15px;color:var(--ink);overflow-wrap:anywhere}.mo [aria-pressed=true] img{box-shadow:0 0 0 3px var(--pap),0 0 0 6px var(--gold)}
-.ex{margin:14px 0 0;font-size:15px}.lien{padding:0;color:#86591a;text-decoration:underline;text-underline-offset:4px;font-size:15px}
-.su{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.su.du2{grid-template-columns:1fr 1fr;max-width:300px;margin:auto}.su figure{margin:0}.su img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:7px;display:block;box-shadow:0 3px 10px #0005}.su figcaption{font-size:14px;color:var(--dim);margin-top:7px;text-align:center}
-.pt{display:flex;gap:5px;margin-top:14px}.pt i{flex:1;height:9px;border-radius:3px;background:#2c201824}.pt .on{background:var(--gold)}.tip b{color:var(--ink)}
 #tm{font-size:54px}#rn{margin-top:10px}#rn b{font-weight:700;color:#fff6e6}#pb{width:170px;height:5px;border-radius:3px;background:#fff3;margin:10px auto 0;overflow:hidden}#pb i{display:block;height:100%;background:var(--gold);transition:width .6s}
-#an{position:absolute;left:50%;bottom:calc(176px + env(safe-area-inset-bottom));transform:translate(-50%,14px);background:var(--pap);color:var(--ink);border-radius:18px;padding:10px 22px 12px;opacity:0;transition:.35s;width:max-content;max-width:84%}#an.on{opacity:1;transform:translate(-50%,0)}#an span{display:block;font-size:14px;color:var(--dim)}#an b{font:400 20px 'Libre Caslon Text',Georgia,serif}
+#read{background:#0d0705d9;align-items:center}#read>div{width:100%}#pb{width:200px}#co{height:min(44vh,400px);max-width:76%;object-fit:contain;border-radius:4px;filter:drop-shadow(0 14px 26px #000b);min-height:0}.tip b{color:var(--ink)}
+#home{gap:10px}#home button{font-size:16px}
 </style></head><body><main id="app">
 <div id="load">Ouverture de la bibliothèque</div>
 <canvas id="c" aria-label="Ton étagère. Touche un livre pour l'ouvrir, fais-le glisser pour le déplacer."></canvas>
-<canvas id="n" aria-label="Le monde miniature vu de près. Fais glisser pour regarder dedans."></canvas>
 <header id="top"><h1>Ma bibliothèque</h1><p id="su"></p><button id="jo" data-a="journal" hidden>Journal</button><div id="cab" hidden><button data-a="cab" data-i="-1" aria-label="Meuble précédent">‹</button><span id="cn"></span><button data-a="cab" data-i="1" aria-label="Meuble suivant">›</button></div></header>
 <div id="vide" hidden><p>Commence par ajouter un livre que tu lis en ce moment.</p><button data-a="add">Ajouter mon premier livre</button><button class="s" data-a="exemple">Voir une étagère d'exemple</button></div>
 <div id="ex" hidden><span>Étagère d'exemple</span><button data-a="quitte">Revenir à la mienne</button></div>
-<p id="hint" hidden>Fais glisser pour regarder dedans</p>
-<nav id="home" hidden><button data-a="deco">Décorer</button><button data-a="mondes">Mondes</button><button class="p" data-a="choose">Lire</button><button data-a="add">Ajouter</button></nav>
-<section id="read" hidden><div><p id="rt"></p><p id="tm" role="timer"></p><p id="rn"></p><div id="pb"><i></i></div></div><div id="an" role="status"></div><div><div id="ra" role="group" aria-label="Ambiance sonore"></div><div class="b"><button class="s" id="pp" data-a="pause">Pause</button><button id="sp" data-a="stop">Terminer</button></div></div></section>
+<nav id="home" hidden><button data-a="deco">Décorer</button><button class="p" data-a="choose">Lire</button><button data-a="add">Ajouter</button></nav>
+<section id="read" hidden><div><p id="rt"></p><p id="tm" role="timer"></p><p id="rn"></p><div id="pb"><i></i></div></div><img id="co" alt=""><div><div id="ra" role="group" aria-label="Ambiance sonore"></div><div class="b"><button class="s" id="pp" data-a="pause">Pause</button><button id="sp" data-a="stop">Terminer</button></div></div></section>
 <section id="sheet" tabindex="-1" hidden></section>
 <div id="toast" role="status"></div></main>
 <script type="module" src="./app.js"></script>
