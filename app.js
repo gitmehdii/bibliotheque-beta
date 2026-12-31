@@ -1,5 +1,6 @@
 import {au, tone, noise, thud, jouer, AMB, ambience} from './sons.js';
 import {cherche, parIsbn, isbnOk, editions, vignette, charge, couv, garde, oublie, dos, camera, coupe, lisCode, decoupe} from './livres.js';
+import {installe} from './surprise.js';
 
 const $ = i => document.getElementById(i), app = $('app');
 const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -43,7 +44,7 @@ const pret = o => Object.defineProperty(o, 'items', {get() { return this.cabs[th
 { let o; try { o = JSON.parse(localStorage.getItem(KEY)) } catch {} S = pret(o?.cabs?.length ? {...structuredClone(NEUF), ...o, cur: Math.min(o.cur || 0, o.cabs.length - 1)} : structuredClone(NEUF)) }
 for (const c of S.cabs) for (const i of c) { if (i.pose === 'monde') i.pose = 'dos'; delete i.w } // anciens mondes miniatures : le livre reprend sa place
 const save = () => { if (demo) return; try { localStorage.setItem(KEY, JSON.stringify(S)); plein = false } catch { if (!plein) toast('Impossible d\'enregistrer : le navigateur bloque la mémoire du site'); plein = true } };
-const tous = () => S.cabs.flat(), livres = () => tous().filter(i => !i.o);
+const tous = () => S.cabs.flat(), livres = () => tous().filter(i => !i.o && !i.sur);
 const teinte = t => TINT[[...t].reduce((n, c) => n + c.charCodeAt(0), 0) % TINT.length];
 const info = it => it.k != null ? {...TOUS[it.k], p: it.p, c: it.c} : {t: it.t, a: it.a, pg: it.pg, p: it.p, c: it.c, cv: it.cv};
 const vraie = it => it.cv && !it.c;
@@ -154,7 +155,7 @@ function go(v, id) {
 }
 function entete() {
   const B = livres(), n = B.filter(i => frac(i) >= 1).length, N = S.cabs.length;
-  $('su').textContent = !B.length ? 'Ton étagère est prête' : pl(B.length, 'livre') + (n ? `, ${pl(n, 'terminé')}` : ''); $('vide').hidden = view !== 'home' || B.length > 0; $('ex').hidden = !demo;
+  $('su').textContent = !B.length ? 'Ton étagère est prête' : pl(B.length, 'livre') + (n ? `, ${pl(n, 'terminé')}` : ''); $('vide').hidden = view !== 'home' || B.length > 0 || tous().some(i => i.sur); $('ex').hidden = !demo;
   $('cab').hidden = N < 2 || view !== 'home'; $('cn').textContent = `Meuble ${S.cur + 1} sur ${N}`; $('jo').hidden = view !== 'home' || demo; annonce();
 }
 function meuble(i) { if (i < 0 || i >= S.cabs.length || i === S.cur) return; S.cur = i; sync(1); save(); entete() }
@@ -221,7 +222,7 @@ function fiche() {
   const it = byId(sel); if (it.o) { $('sheet').innerHTML = head(OBJ[it.o][0]) + `<div class="b"><button class="s" data-a="del">Retirer de l'étagère</button></div>`; return }
   const b = info(it), pc = Math.round(frac(it) * 100);
   $('sheet').innerHTML = head(esc(b.t), esc([b.a, (it.pgx ? 'environ ' : '') + b.pg + ' pages'].filter(Boolean).join(', ')), coverUrl(b)) + `<div class="pr"><i style="width:${pc}%"></i></div><p class="tip l">${pc >= 100 ? 'Terminé' : b.p ? `Page ${b.p}, ${pc} % du livre` : 'Pas encore commencé'}</p>` +
-    `<div class="b m">${it.k == null ? `<button class="s" data-a="livre" data-i="${it.id}">Modifier</button>` : ''}${pc < 100 ? '<button class="s" data-a="lu">Déjà lu</button>' : ''}</div><h3>Sur l'étagère</h3><div class="tabs">${[['dos', 'Dos'], ['face', 'Face'], ['pile', 'Couché']].map(([k, n]) => `<button data-a="pose" data-i="${k}" aria-pressed="${it.pose === k}">${n}</button>`).join('')}</div>` +
+    `<div class="b m">${it.k == null ? `<button class="s" data-a="livre" data-i="${it.id}">Modifier</button>` : ''}${pc < 100 ? '<button class="s" data-a="lu">Déjà lu</button>' : ''}</div><div class="b m"><button class="s" data-a="emballe" data-i="${it.id}">Offrir en surprise</button></div><h3>Sur l'étagère</h3><div class="tabs">${[['dos', 'Dos'], ['face', 'Face'], ['pile', 'Couché']].map(([k, n]) => `<button data-a="pose" data-i="${k}" aria-pressed="${it.pose === k}">${n}</button>`).join('')}</div>` +
     `<h3>Couleur de la reliure</h3><div class="cols">${TINT.map(c => `<button data-a="col" data-i="${c}" aria-label="Couleur ${c}" aria-pressed="${it.c === c}" style="background:${c}"></button>`).join('')}</div>${it.c && (it.k != null || it.cv) ? `<p class="tip l"><button class="s" data-a="col" data-i="">Remettre la couverture d'origine</button></p>` : ''}` +
     `${S.cabs.length > 1 ? '<p class="tip l"><button class="s" data-a="autre">Mettre dans le meuble suivant</button></p>' : ''}<div class="b"><button class="s" data-a="del">Retirer</button><button data-a="start" data-i="${it.id}">Lire</button></div>`;
 }
@@ -276,6 +277,8 @@ const act = {
   },
   pg(i) { endP = clamp(endP + +i, 0, info(byId(ses.id)).pg); $('ep').value = endP }, fin() { act.done(info(byId(ses.id)).pg) }, ok() { act.done(endP) }
 };
+const retire = it => { for (const c of S.cabs) { const k = c.indexOf(it); if (k >= 0) c.splice(k, 1) } sync() };
+const cadeau = installe({app, etat: () => S, sel: () => sel, go, act, PAGE, head, li, esc, norm, livres, info, coverUrl, neuf, place, byId, retire, toast, save, still});
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) { au(); act[b.dataset.a](b.dataset.i) } });
 addEventListener('keydown', e => { if (e.key === 'Escape' && view !== 'home' && view !== 'read') act.close() });
 setInterval(() => { if (!ses || view !== 'read' || !ses.run) return; $('tm').textContent = mmss(aff()); count(); if (ecoule() >= (ses.total || MAXI)) act.stop() }, 250);
@@ -315,7 +318,7 @@ function scenario(genre) {
   const M = dernierMois(), cabs = structuredClone(S.cabs), f = {genre, M, cabs, S: pret({wood: S.wood, wall: S.wall, cur: 0, cabs}), e: []};
   cabs.forEach((c, n) => { for (const i of c) if (i.cv && !i.c && !couv(i.cv)?.libre) i.c = teinte(i.t); // couverture pas arrivee ou pas copiable : reliure de couleur
     prete(f, null, n, c, () => c.forEach(i => { const [x, z] = goal(i); i.gx = x; i.gz = z }));
-    const l = c.filter(i => !i.o && (genre === 'tout' || frac(i) >= 1 && i.fin && nmois(i.fin) === M)).sort((a, b) => genre === 'tout' ? (a.le || 0) - (b.le || 0) || b.sh - a.sh || a.x - b.x : a.fin - b.fin || a.id - b.id);
+    const l = c.filter(i => !i.o && !i.sur && (genre === 'tout' || frac(i) >= 1 && i.fin && nmois(i.fin) === M)).sort((a, b) => genre === 'tout' ? (a.le || 0) - (b.le || 0) || b.sh - a.sh || a.x - b.x : a.fin - b.fin || a.id - b.id);
     for (const p of new Set(l.filter(i => i.stk).map(i => i.stk))) { const o = l.map((i, j) => i.stk === p ? j : -1).filter(j => j >= 0), v = o.map(j => l[j]).sort((a, b) => a.gz - b.gz); o.forEach((j, k) => { l[j] = v[k] }) } // une pile monte du bas vers le haut
     l.forEach(it => f.e.push({it, n})) });
   { const nb = f.e.reduce((o, e) => (o[e.n] = (o[e.n] || 0) + 1, o), {}); f.e.sort((a, b) => nb[a.n] - nb[b.n] || a.n - b.n) } // le meuble le plus rempli pour finir
@@ -362,6 +365,6 @@ addEventListener('keydown', e => { if (e.key === 'Escape') arrete() });
 
 try { await Promise.race([Promise.all([document.fonts.load("400 40px 'Libre Caslon Text'", 'éà'), document.fonts.load('600 16px Figtree')]), new Promise(r => setTimeout(r, 2500))]) } catch {}
 sync(1); size(); new ResizeObserver(() => { if (app.clientWidth !== W || app.clientHeight !== H) { size(); paintBg() } }).observe(app);
-await paintBg(); if (S.ses && byId(S.ses.id)) { ses = {...S.ses}; if (!ses.run || ecoule() >= (ses.total || MAXI)) { if (ses.run) { ses.acc = (ses.total || MAXI) * 1000; ses.run = false } go(ses.total && ecoule() >= ses.total || !ses.total && ecoule() >= MAXI ? 'end' : 'read') } else { go('read'); eveil(1) } } else go('home'); requestAnimationFrame(() => document.body.classList.add('ready'));
+await paintBg(); if (S.ses && byId(S.ses.id)) { ses = {...S.ses}; if (!ses.run || ecoule() >= (ses.total || MAXI)) { if (ses.run) { ses.acc = (ses.total || MAXI) * 1000; ses.run = false } go(ses.total && ecoule() >= ses.total || !ses.total && ecoule() >= MAXI ? 'end' : 'read') } else { go('read'); eveil(1) } } else go('home'); if (!demo) cadeau(!!ses); addEventListener('hashchange', () => { if (!demo) cadeau(!!ses) }); requestAnimationFrame(() => document.body.classList.add('ready'));
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 window.maquette = {get S() { return S }, go, act, boxOf, get ses() { return ses }, get view() { return view }};
