@@ -1,6 +1,6 @@
 // garde l'appli utilisable sans connexion ; le reseau passe d'abord pour recevoir les mises a jour
-const N = 'biblio-3';
-const F = ['./', './app.js', './livres.js', './sons.js', './sprites.json', './manifest.webmanifest', ...['couche', 'dos', 'face', 'objets', 'ombres', 'masque', 'lumiere', 'vierges', 'ombres_vierges', 'fond_chene', 'fond_noyer', 'fond_blanc'].map(n => `./img/${n}.webp`)];
+const N = 'biblio-4';
+const F = ['./', './app.js', './livres.js', './sons.js', './video/video.js', './video/mp4-muxer.js', './sprites.json', './manifest.webmanifest', ...['couche', 'dos', 'face', 'objets', 'ombres', 'masque', 'lumiere', 'vierges', 'ombres_vierges', 'fond_chene', 'fond_noyer', 'fond_blanc'].map(n => `./img/${n}.webp`)];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(N).then(c => c.addAll(F))) });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== N).map(n => caches.delete(n)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {

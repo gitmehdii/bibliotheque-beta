@@ -4,6 +4,7 @@ export function tone(f, d, v, type = 'sine', at = 0, to = f, out) { if (!ac) ret
 let nb; function noiseBuf() { if (nb) return nb; nb = ac.createBuffer(1, ac.sampleRate * 7, ac.sampleRate); const c = nb.getChannelData(0); for (let i = 0; i < c.length; i++) c[i] = Math.random() * 2 - 1; return nb }
 export function noise(d, v, f, out, type = 'lowpass') { if (!ac) return; const s = ac.createBufferSource(), q = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime; s.buffer = noiseBuf(); q.type = type; q.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); s.connect(q).connect(g).connect(out || ac.destination); s.start(t, Math.random() * 5, d) }
 export const thud = () => { noise(.09, .35, 700); tone(150, .15, .2, 'sine', 0, 70) };
+export const jouer = b => { if (!ac) return; const s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(); return s }; // video
 export const AMB = {
   pluie: ['Pluie', '#a9c6ff', o => { layer(o, 'highpass', 900, .05); layer(o, 'lowpass', 420, .12) }, o => Math.random() < .5 && tone(R2(1400, 3200), .05, .012, 'sine', 0, 900, o)],
   feu: ['Feu de bois', '#ffb070', o => { layer(o, 'lowpass', 170, .5); layer(o, 'bandpass', 700, .02) }, o => { if (Math.random() < .55) noise(R2(.01, .05), R2(.08, .4), R2(1200, 4200), o, 'bandpass') }],

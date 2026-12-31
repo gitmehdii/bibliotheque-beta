@@ -1,4 +1,4 @@
-import {au, tone, noise, thud, AMB, ambience} from './sons.js';
+import {au, tone, noise, thud, jouer, AMB, ambience} from './sons.js';
 import {cherche, parIsbn, isbnOk, editions, vignette, charge, couv, garde, oublie, dos, camera, coupe, lisCode, decoupe} from './livres.js';
 
 const $ = i => document.getElementById(i), app = $('app');
@@ -66,11 +66,11 @@ function settle(sh) { // aucun chevauchement, en bougeant le moins possible
   for (const a of u) for (const i of a.its) i.x = a.x;
 }
 function goal(it) { let z = it.sh * SPC, x = it.x; if (it.stk) { for (const o of pileOf(it)) { if (o === it) break; z += thick(o) } } if (it.pose === 'pile') x += ((it.id * 7) % 5 - 2) * .0025; return [x, z] }
-const pos = new Map();
+let pos = new Map();
 function sync(jump) { for (const [id] of pos) if (!S.items.some(i => i.id === id)) pos.delete(id); for (const s of new Set(S.items.filter(i => i.stk).map(i => i.stk))) { const m = S.items.filter(i => i.stk === s); if (m.length < 2) m.forEach(i => { delete i.stk }) } for (let s = 0; s < 4; s++) settle(s); for (const it of S.items) if (jump || !pos.has(it.id)) { const [x, z] = goal(it); pos.set(it.id, {x, z}) } wake() }
 
 // ---------------------------------------------------------------- dessin de l'etagere
-const cv = $('c'), g = cv.getContext('2d'); let W, H, dpr, s, X0, Y0, bgC, shC, obC, tpC, bgKey;
+let cv = $('c'), g = cv.getContext('2d'), W, H, dpr, s, X0, Y0, bgC, shC, obC, tpC, bgKey;
 function size() {
   W = app.clientWidth; H = app.clientHeight; dpr = Math.min(devicePixelRatio || 1, 2.5); const top = 88, bot = 88;
   s = Math.max(Math.min(W / .70, (H - top - bot) / 1.33), W / .92); X0 = W / 2; Y0 = top + (H - top - bot - 1.33 * s) / 2 + 1.272 * s;
@@ -82,6 +82,7 @@ async function paintBg() {
   const wd = WOODS[S.wood][0], im = fonds[wd] ??= await img(`./img/fond_${wd}.webp`), key = [S.wood, S.wall, W, H, dpr].join(); if (key === bgKey) return; bgKey = key;
   const c = bgC.getContext('2d'), t = tpC.getContext('2d'), k = s * dpr, y0 = sy(FD.vt), y1 = sy(FD.vb); c.setTransform(1, 0, 0, 1, 0, 0); drawFond(c, im);
   if (y0 > 0) c.drawImage(im, 0, 0, im.width, 3, sx(-FD.w / 2), 0, FD.w * k, y0 + 1); if (y1 < bgC.height) c.drawImage(im, 0, im.height - 3, im.width, 3, sx(-FD.w / 2), y1 - 1, FD.w * k, bgC.height - y1 + 2);
+  { const m = Math.ceil(sx(-FD.w / 2)); if (m > 0) { c.drawImage(bgC, m + 2, 0, 3, bgC.height, 0, 0, m + 2, bgC.height); c.drawImage(bgC, bgC.width - m - 5, 0, 3, bgC.height, bgC.width - m - 2, 0, m + 2, bgC.height) } } // image plus large que le meuble
   t.globalCompositeOperation = 'source-over'; t.fillStyle = WALLS[S.wall][1]; t.fillRect(0, 0, tpC.width, tpC.height); t.globalCompositeOperation = 'destination-out'; drawFond(t, MASK); t.globalCompositeOperation = 'source-over';
   c.globalCompositeOperation = 'multiply'; c.drawImage(tpC, 0, 0); c.globalCompositeOperation = 'source-over'; t.clearRect(0, 0, tpC.width, tpC.height);
   $('top').style.color = lum(WALLS[S.wall][1]) < 185 ? '#fff6e6' : '#33241a'; wake();
@@ -137,7 +138,7 @@ function draw() {
   const o = obC.getContext('2d'); o.globalCompositeOperation = 'source-over'; o.clearRect(0, 0, obC.width, obC.height); for (const it of L) { const p = pos.get(it.id); o.save(); if (it.sh < 3) { o.beginPath(); o.rect(0, sy(((it.sh + 1) * SPC - .022) * CT - .235 * ST), obC.width, obC.height); if (Math.abs(p.z - goal(it)[1]) < .02) o.clip() } blit(o, it, p.x, p.z); o.restore() }
   o.globalCompositeOperation = 'source-atop'; drawFond(o, VEIL); o.globalCompositeOperation = 'source-over';
   g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(bgC, 0, 0); g.globalCompositeOperation = 'multiply'; g.drawImage(shC, 0, 0); g.globalCompositeOperation = 'source-over'; g.drawImage(obC, 0, 0);
-  if (h) { const p = pos.get(h.id); g.save(); g.shadowColor = '#0009'; g.shadowBlur = 26 * dpr; g.shadowOffsetY = 14 * dpr; g.shadowOffsetX = 8 * dpr; blit(g, h, p.x, p.z, 1.06); g.restore() }
+  if (h) { const p = pos.get(h.id); g.save(); g.shadowColor = '#0009'; g.shadowBlur = 26 * dpr; g.shadowOffsetY = 14 * dpr; g.shadowOffsetX = 8 * dpr; blit(g, h, p.x, p.z, dr.k || 1.06); g.restore() }
 }
 
 // ---------------------------------------------------------------- interface
@@ -154,7 +155,7 @@ function go(v, id) {
 function entete() {
   const B = livres(), n = B.filter(i => frac(i) >= 1).length, N = S.cabs.length;
   $('su').textContent = !B.length ? 'Ton étagère est prête' : pl(B.length, 'livre') + (n ? `, ${pl(n, 'terminé')}` : ''); $('vide').hidden = view !== 'home' || B.length > 0; $('ex').hidden = !demo;
-  $('cab').hidden = N < 2 || view !== 'home'; $('cn').textContent = `Meuble ${S.cur + 1} sur ${N}`; $('jo').hidden = view !== 'home' || demo;
+  $('cab').hidden = N < 2 || view !== 'home'; $('cn').textContent = `Meuble ${S.cur + 1} sur ${N}`; $('jo').hidden = view !== 'home' || demo; annonce();
 }
 function meuble(i) { if (i < 0 || i >= S.cabs.length || i === S.cur) return; S.cur = i; sync(1); save(); entete() }
 const ouest = id => S.cabs.findIndex(c => c.some(i => i.id === id)), va = id => { const c = ouest(id); if (c >= 0) meuble(c) };
@@ -297,6 +298,67 @@ cv.addEventListener('pointermove', e => {
 const up = e => { if (!dr || e.pointerId !== dr.id) return; const d = dr; dr = null; $('home').classList.remove('dim'); if (d.mv) { sync(); save(); thud(); if (!d.ok) toast('Cette étagère est pleine'); if (view === 'fiche') go('home'); return } if (!d.it) { const [x, y] = loc(e); if (view !== 'home') go('home'); else if (Math.abs(x - d.x) > 60 && Math.abs(x - d.x) > 2 * Math.abs(y - d.y)) meuble(S.cur + (x < d.x ? 1 : -1)); return } if (e.type === 'pointercancel') return; go('fiche', d.it.id) };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 
+
+// ================================================================ video (debut)
+const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'], nmois = t => { const d = new Date(t); return d.getFullYear() * 12 + d.getMonth() };
+const finis = () => livres().filter(i => frac(i) >= 1 && i.fin), dernierMois = () => { const m = Math.max(...finis().map(i => nmois(i.fin))); return m >= nmois(Date.now()) - 1 ? m : null }; // ce mois-ci, sinon le precedent
+function annonce() { const m = dernierMois(); $('fb').hidden = view !== 'home' || demo || !livres().length; $('fb').lastChild.textContent = m == null ? 'Voir mon étagère en vidéo' : `Voir ${MOIS[m % 12]} en vidéo` }
+let fl = null; // film ouvert
+const FW = 540, FH = 960, FS = 500, FT = 172;
+function toile(k) { const c = tmp(FW * k, FH * k); return {c, g: c.getContext('2d'), k, t: [0, 0, 0, 0].map(() => tmp(FW * k, FH * k)), key: ''} }
+function prete(f, q, cab, items, fait) { // prete les outils de dessin au film, puis rend tout a l'etagere
+  const m = [S, pos, W, H, dpr, s, X0, Y0, bgC, shC, obC, tpC, bgKey, dr, raf, cv, g];
+  try { S = f.S; S.cur = cab; S.cabs = f.S.cabs.with(cab, items); pos = new Map(); W = FW; H = FH; s = FS; X0 = FW / 2; Y0 = FT + 1.272 * FS; dr = null; raf = 1; if (q) { dpr = q.k; [bgC, shC, obC, tpC] = q.t; bgKey = q.key; cv = q.c; g = q.g } return fait() }
+  finally { if (q) q.key = bgKey; f.S.cabs = f.cabs; [S, pos, W, H, dpr, s, X0, Y0, bgC, shC, obC, tpC, bgKey, dr, raf, cv, g] = m }
+}
+function scenario(genre) {
+  const M = dernierMois(), cabs = structuredClone(S.cabs), f = {genre, M, cabs, S: pret({wood: S.wood, wall: S.wall, cur: 0, cabs}), e: []};
+  cabs.forEach((c, n) => { for (const i of c) if (i.cv && !i.c && !couv(i.cv)?.libre) i.c = teinte(i.t); // couverture pas arrivee ou pas copiable : reliure de couleur
+    prete(f, null, n, c, () => c.forEach(i => { const [x, z] = goal(i); i.gx = x; i.gz = z }));
+    const l = c.filter(i => !i.o && (genre === 'tout' || frac(i) >= 1 && i.fin && nmois(i.fin) === M)).sort((a, b) => genre === 'tout' ? (a.le || 0) - (b.le || 0) || b.sh - a.sh || a.x - b.x : a.fin - b.fin || a.id - b.id);
+    for (const p of new Set(l.filter(i => i.stk).map(i => i.stk))) { const o = l.map((i, j) => i.stk === p ? j : -1).filter(j => j >= 0), v = o.map(j => l[j]).sort((a, b) => a.gz - b.gz); o.forEach((j, k) => { l[j] = v[k] }) } // une pile monte du bas vers le haut
+    l.forEach(it => f.e.push({it, n})) });
+  { const nb = f.e.reduce((o, e) => (o[e.n] = (o[e.n] || 0) + 1, o), {}); f.e.sort((a, b) => nb[a.n] - nb[b.n] || a.n - b.n) } // le meuble le plus rempli pour finir
+  const N = f.e.length; f.N = N; f.dt = clamp(9 / N, .1, .9); f.vol = Math.min(.6, f.dt * .92); f.t0 = .9; f.fin = f.t0 + N * f.dt; f.duree = f.fin + 2.2; f.poses = f.e.map((_, j) => f.t0 + j * f.dt + f.vol * .82); if (f.dt < .2) f.poses = f.poses.filter((_, j) => j % Math.ceil(.2 / f.dt) === 0);
+  f.e.forEach((e, j) => { e.pg = (j ? f.e[j - 1].pg : 0) + info(e.it).pg; e.it.ordre = j });
+  for (const c of cabs) for (const i of c) if (i.stk && i.ordre == null) { const b = c.filter(o => o.stk === i.stk && o.ordre != null && o.gz < i.gz).map(o => o.ordre); if (b.length) i.apres = Math.max(...b) } // pose sur un livre du film : arrive avec lui
+  return f;
+}
+function image(f, q, t) {
+  const j = Math.floor((t - f.t0) / f.dt), cur = clamp(j, 0, f.N - 1), a = j < 0 ? 0 : j >= f.N ? 1 : clamp((t - f.t0 - j * f.dt) / f.vol), n = j < 0 ? 0 : Math.min(f.N, j + (a >= 1 ? 1 : 0)), cab = f.e[cur].n, vol = j >= 0 && j < f.N && a < 1 ? f.e[j].it : null;
+  const items = f.cabs[cab].filter(i => i.ordre != null ? i.ordre < n || i === vol : i.apres == null || i.apres < n);
+  prete(f, q, cab, items, () => {
+    const e = 1 - (1 - a) ** 3; for (const i of items) pos.set(i.id, i === vol ? {x: i.gx + (1 - e) * .05, z: i.gz + (1 - e) * .13} : {x: i.gx, z: i.gz}); if (vol) dr = {mv: 1, it: vol, k: 1 + .1 * (1 - a) ** 2};
+    paintBg(); draw(); const mois = f.genre === 'mois', nom = MOIS[(f.M ?? 0) % 12], fini = t > f.fin + .35, [l1, l2, l3] = !n ? [mois ? 'Mes lectures' : 'Mes livres', mois ? nom[0].toUpperCase() + nom.slice(1) : 'Ma bibliothèque', ''] : [fini ? mois ? `Mes lectures ${/^[ao]/.test(nom) ? "d'" : 'de '}${nom}` : 'Ma bibliothèque' : info(f.e[n - 1].it).t, pl(n, 'livre'), mois ? f.e[n - 1].pg.toLocaleString('fr-FR') + ' pages' : ''];
+    const x = q.g, k = q.k; x.save(); x.scale(k, k); x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = lum(WALLS[S.wall][1]) < 185 ? '#fff6e6' : '#33241a';
+    const ecrit = (u, y, z, p) => { x.font = p(z); const w = x.measureText(u).width; if (w > 480) x.font = p(Math.max(13, z * 480 / w)); while (x.measureText(u).width > 484) u = u.replace(/.…?$/, '…'); x.fillText(u, FW / 2, y) }, fi = z => `600 ${z}px Figtree,sans-serif`;
+    ecrit(l1, 74, 20, fi); ecrit(l2, 120, 44, serif); if (l3) ecrit(l3, 148, 19, fi); x.restore();
+  });
+}
+let vm; const module = () => vm ??= import('./video/video.js');
+async function film(genre) {
+  arrete(); const o = {}, M = dernierMois(); fl = o; genre ||= M == null ? 'tout' : 'mois'; $('film').hidden = false; $('fd').hidden = true;
+  $('vt').innerHTML = M == null ? '' : [['mois', MOIS[M % 12][0].toUpperCase() + MOIS[M % 12].slice(1)], ['tout', 'Toute l\'étagère']].map(([k, n]) => `<button data-a="film" data-i="${k}" aria-pressed="${k === genre}">${n}</button>`).join(''); $('vt').hidden = M == null; boutons('pret');
+  const cs = [...new Set(livres().filter(i => i.cv && !i.c).map(i => i.cv))]; await Promise.all([fonds[WOODS[S.wood][0]] || paintBg(), Promise.race([Promise.all(cs.map(k => charge(k).catch(() => null))), new Promise(r => setTimeout(r, 6000))])]); if (fl !== o) return;
+  o.f = scenario(genre); const c = $('fc'), k = clamp(c.clientWidth * Math.min(devicePixelRatio || 1, 2) / FW, .6, 1.5); o.q = toile(k); c.width = o.q.c.width; c.height = o.q.c.height; joue(o);
+}
+async function joue(o) {
+  cancelAnimationFrame(o.r); const {bande} = await module(); if (fl !== o || o.pris) return; try { o.src?.stop() } catch {} o.son ??= bande(o.f.poses, o.f.duree); o.src = jouer(o.son); const t0 = performance.now(), x = $('fc').getContext('2d');
+  const pas = () => { if (fl !== o || o.pris) return; const t = Math.min(o.f.duree, (performance.now() - t0) / 1000); image(o.f, o.q, t); x.drawImage(o.q.c, 0, 0); if (t < o.f.duree) o.r = requestAnimationFrame(pas) }; pas();
+}
+function boutons(e, p = 0) { $('fk').innerHTML = {pret: '<button class="s" data-a="revoir">Revoir</button><button data-a="cree">Garder la vidéo</button>', cree: `<div class="fp" role="status"><span>Création de la vidéo : ${Math.round(p * 100)} %</span><i style="width:${p * 100}%"></i></div>`, fini: `${fl?.part ? '<button class="s" data-a="telecharge">Télécharger</button><button data-a="partage">Partager</button>' : '<button data-a="telecharge">Télécharger la vidéo</button>'}`}[e] }
+async function cree() {
+  const o = fl; if (!o?.f || o.pris) return; o.pris = 1; cancelAnimationFrame(o.r); try { o.src?.stop() } catch {} boutons('cree'); eveil(1);
+  try {
+    const {fabrique, L} = await module(), q = toile(L / FW), x = $('fc').getContext('2d'); let vu = 0, pc = -1;
+    const b = await fabrique(q.c, t => { image(o.f, q, t); if (performance.now() - vu > 90) { vu = performance.now(); x.drawImage(q.c, 0, 0, $('fc').width, $('fc').height) } }, o.f.duree, o.son, p => { const n = Math.round(p * 100); if (fl === o && n !== pc) { pc = n; boutons('cree', p) } }, () => fl !== o); if (fl !== o) return;
+    const nom = o.f.genre === 'mois' ? `lectures-${norm(MOIS[o.f.M % 12])}` : 'ma-bibliotheque', w = b.type.includes('webm'); o.file = new File([b], `${nom}.${w ? 'webm' : 'mp4'}`, {type: b.type}); o.part = !!navigator.canShare?.({files: [o.file]}); image(o.f, o.q, o.f.duree); x.drawImage(o.q.c, 0, 0); boutons('fini'); $('fd').hidden = !b.rare; $('fd').textContent = 'Ton navigateur a créé un format que certaines applis refusent.';
+  } catch (e) { if (fl !== o) return; console.warn(e); o.pris = 0; boutons('pret'); $('fd').hidden = false; $('fd').textContent = 'La vidéo n\'a pas pu être créée sur ce navigateur. Essaie avec Chrome à jour.' } finally { if (!ses) eveil(0) }
+}
+function arrete() { if (!fl) return; cancelAnimationFrame(fl.r); try { fl.src?.stop() } catch {} fl = null; $('film').hidden = true; wake() }
+Object.assign(act, {film, revoir() { if (fl?.f) joue(fl) }, cree, ferme: arrete, telecharge() { const a = document.createElement('a'), u = URL.createObjectURL(fl.file); a.href = u; a.download = fl.file.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000) }, async partage() { try { await navigator.share({files: [fl.file]}) } catch (e) { if (e.name !== 'AbortError') { act.telecharge(); toast('Partage impossible : vidéo téléchargée') } } }});
+addEventListener('keydown', e => { if (e.key === 'Escape') arrete() });
+// ================================================================ video (fin)
 
 try { await Promise.race([Promise.all([document.fonts.load("400 40px 'Libre Caslon Text'", 'éà'), document.fonts.load('600 16px Figtree')]), new Promise(r => setTimeout(r, 2500))]) } catch {}
 sync(1); size(); new ResizeObserver(() => { if (app.clientWidth !== W || app.clientHeight !== H) { size(); paintBg() } }).observe(app);
